@@ -121,3 +121,13 @@ In order to create a githib action we need to create file <name>.yml at director
 
 Once Github Action workflow in .yaml is created just push the code in github repo and then every time me push the code and generate a pull request to the MAIN branch we can see under the ACTIONS tab in our repo that a workflow in CI SERVER is being running. 
 
+@@@ 
+
+NOTE :: Here when we clone this repo it is linked to stephengrider/AdvanceNodeStarter so 1st we need to remove that link with command 'git remote remove origin' and after this just normal git remote add 'new link' command and push on it. 
+
+To know which origin link a repo is linked to command is 'git remote -v'
+
+@@@
+
+Once the code is pushed we can see under the Actions tab 1 worflow name 'deploy' is being run. 
+

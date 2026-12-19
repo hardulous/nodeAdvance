@@ -7,7 +7,7 @@ class CustomPage {
   static async build() {
     const browser = await puppeteer.launch({
       // headless: false,  // No longer needed in CI server env as we cannot see the browser there. 
-      headless: false,
+      headless: true,
       args: ['--no-sandbox']  // It just a setting that needs to be done for CI env to run our tests without any issue. 
     });
     const page = await browser.newPage();
