@@ -1,0 +1,123 @@
+####### ADVANCE NODE PROJECT #######
+
+Here we have a project which contain both express app as backend server and react app for frontend. The backend consist of :: 
+
+1. The frontend send request to backend express app for login, upload file etc.
+
+2. The backend consists of middlewares like BodyParser ( To parse body of post request ), CookieSession ( To handle authentication and session management ), Passport ( To handle built in authentication like oAuth etc ) and RequireLogin ( To validate token of logged-in user ).
+
+3. There are 2 group of routes AuthRoutes ( To handle authentication requests ) and BlogRoutes ( To handle file upload and show requests which is main part of app ).
+
+4. For database we are using mongoDB with mongoose consist of 2 collection User and Blog. 
+
+The project intent is to understand code behind it and optimization technique around event loop. 
+
+Need to setup mongoDB atlas as project using cloud db and google oAuth setup and to run "npm run dev" command. 
+
+########## CACHING #########
+
+We will 1st add caching feature in our app. Caching is a way of improving the read performance of express app using mongoDB. 
+
+Here right now for logged-in user when we go to home page which is /blogs page, react app makes request to /api/blogs and /api/current_user -> router handler fetch the data from mongoDB -> express app return back response. 
+
+So every single time someone refresh the page in our app we are making 2 seprate request to mongoDB which is not a big deal. 
+
+Here when we query to mongoDB that query will be send to something called index. An index is an efficient data structure for looking up of records in collection. Index by default do INDEXSCAN which is binary search for fast record finding. By default every collection has '_id' index but if we want to do search by 'title' property then COLLECTIONSCAN will happen which is slow. 
+
+So thing is it is not possible that every time we able to do INDEXSCAN as COLLECTIONSCAN also possible for some query. Also it is not possible to make index for every field in record because every time we create an index the write operation on that collection will be impacted and also takes more space or memory. 
+
+Sometime we will be writing query where we cannot figure out what index it might need ahead of time. So in that case using index for performance boost is not possible so other solution is to use REDIS as caching tool. 
+
+For right now frontend makes request to express backend which has mongoose which in turn make query to mongoDB and hand it all over to frontend. Now between mongoose and mongoDB we introduce something called CACHE SERVER. Every time mongoose issue a query it 1st goes to CACHE SERVER to see if exact query is issued before and if yes return the stored result else make query to mondoDB gets the response and save it to CACHE SERVER for future similar query result use. 
+
+TO UNDERSTAND MORE "https://www.udemy.com/course/advanced-node-for-developers/learn/lecture/9646810#content"
+
+The CACHE SERVER is only for read operations for write one it goes directly to mongoDB and when ever write operation being performed we need to clear data related to that write operation from CACHE SERVER.
+
+The caching server we will be using is REDIS which runs in memory which means once redis is turned on, restarted or crash all the data that sit inside of it will be wiped out. So in practice we use redis only for data that we are okay to be wiped out. 
+
+Redis is a key-value data storage in which key is string and different type of value can be stored inside of it.
+
+HOW REDIS HASH WORK 'https://www.udemy.com/course/advanced-node-for-developers/learn/lecture/9646824#content'
+
+Another thing inside redis we can only store data in string and number format but cannot directly save object else it will be converted to [object , object] format. For this use JSON's stringify() or parse() when dealing with object in redis.
+
+######## TESTING ########
+
+In real world we setup a testing pipeline to test our whole application. As a developer we should know only 2 types of testing. Unit Testing and Integration Testing. With unit testing we test single piece of our app like single function, model, route handler in isolation. With integration testing we test multiple single unit as a whole like combination of model, router hander and a function. 
+
+In our case we will focus more on intergration test because it allow us to write fewer test that will cover our whole app working as expected. 
+
+We will follow a pattern for intergration testing :: 
+
+ (a). Start react and express app
+
+ (b). Run 'npm run test' command
+
+ (c). The above command will run Jest which is test runner library to test our js app for both frontend + backend
+
+ (d). Previously in unit test case we test by assertion of value in dom, function return type, model return type, dom element exists or not, But with integration test we 1st boot up a virtual web browser inside our app. Boot up a 'headless' version of chromium
+
+ (e). This virtual browser will visit different page in our react app so programatically instruct chromium to visit 'localhost:3000' or other page of our app.
+
+ (f). Now test various feature of our app like login, create blog post, logout, make assertion about content on screen. 
+
+So idea is tests we will be writing are working in our app from exact user pov. 
+
+The term headless browser means a real web browser like chromium, firefox etc running without graphical user interface ( GUI ). It still parses HTML, executes JavaScript, computes CSS layout, handles cookies/storage, and makes network requests—just without opening a visible window or drawing pixels to a display server. We interact with headless browser through our test code and its purpose is to simply run faster. 
+
+To run all tests by jest creating command 'npm run test'. In our project for testing we are using packages like jest which is our test runner and puppeteer which allow us to launch a browser instance lile chromium to interace with it from test code we write. 
+
+All our tests code will be in root 'tests' directory. A test file is the one with extension as *.test.js which helps jest to find all the test files in our codebase to execute.
+
+Sometime in our test case we need a center location to do common setup code like creating fake data, connecting to mongoDB and creating model for testing, cleanup after each test etc, We use global setup.js file at root of our project, It is a file which will be executed one time by jest when it 1st the test file.
+
+###### Proxies ######
+
+A Proxy (new Proxy(target, handler)) is a built-in metaprogramming object that wraps an existing object or function (target) and uses a handler object containing traps to intercept and customize fundamental operations—such as reading properties, assigning values, checking property existence, or calling a function. 
+
+##### TEST TIMEOUT #####
+
+Here if there are multiple test files jest will try to execute them simultenously due to which we can see multiple browser tabs are getting opened but also getting error sometime :: Async callback was not invoked within the 5000ms timeout specified. 
+
+It means whenever a jest test runs by default it has 5000ms to either pass or fail. Right now the entire process of launching chromium then loggin in and redirect to /blog route is taking more than 5000ms result in jest throws error even if there is nothing wrong with our tests. 
+
+To solve this we will adjust the default setting of jest like timeout etc in setup.js file. This timeout depend on machine to machine performance. 
+
+TO KNOW HOW ADVANCE INTEGRATION TEST CASES ARE WRITTEN MUST MUST MUST WATCH @@@@@@@@ https://www.udemy.com/course/advanced-node-for-developers/learn/lecture/9647030#content @@@@@@@@. It is only about in same custom page class we can add get() and post() method to extract the logic of making request to chromium instance using fetch and page.evaluate() and return the result because in professional app we can have tons of request to test so not to repeat same code. 
+
+###### CONTINOUS INTEGRATION #######
+
+Lets say we are working on project which is hoisted on github.com and we clone that project do some changes on it and decided to push them back to original github repo. This process of taking your changes and pushing them back to the original repo is what we call CONTINOUS INTEGRATION. So the automated practice of merging code changes into a shared repository frequently and running builds/tests on every commit to catch bugs early.
+
+With ci there is something called CI SERVER. The purpose of ci server is take our local changes and push them back to main repo. Usually ci do nos of checks before merge our code like running tests / builds etc.
+
+In a CI SERVER :: 
+
+ (a). Developer push the code in github or any repo.
+ (b). CI SERVER detects a new code push has occured.
+ (c). CI SERVER clones the project and spin up a isolated env for our project in some cloud based VM 
+ (d). It installs dependencies, runs linters/type-checks, executes unit/integration tests, and verifies the production bundle builds etc.
+ (e). If all tests pass, CI SERVER marks build as 'passing' and does some optional followup like send an email, automatically deployed in either beta / preprod / prod etc.
+
+In our project we will be setting up CI SERVER. 
+
+To create CI SERVER we need VM for it and for that we need CI PROVIDER. A ci provider is a company that provide ci server. Ther are many provider like Travis CI / Circle CI / Codeship / AWS Codebuild etc but these all are paid so we will use GITHUB ACTIONS AS A CI SERVER which is free. 
+
+GitHub Actions is GitHub's built-in automation (CI/CD) platform. You write workflows as YAML files in your repository. GitHub runs them when certain events happen, such as a push, a pull request, a schedule, or a manual click. Common uses:
+
+Run tests on every push or PR (CI)
+Build and deploy your app (CD)
+Lint code, publish packages, build Docker images
+Automate chores like labeling issues or closing stale PRs
+
+How github actions work :: 
+
+We push code to the githib -> Github actions automatically detect new pushed code -> Github actions clone our project -> Github actions run tests using .yml file -> If tests are ok github actions send us an email.
+
+A YAML file ( .yml ) is a plain text configuration file In software engineering, it is used for CI/CD workflows (like GitHub Actions), Docker Compose stacks, Kubernetes manifests, OpenAPI specs, and app configs.
+
+In order to create a githib action we need to create file <name>.yml at directory like '.github/workflows/<name>.yml' at root of our repo. It tells github when to run a worflow, which machine to use and what command to execute. 
+
+Once Github Action workflow in .yaml is created just push the code in github repo and then every time me push the code and generate a pull request to the MAIN branch we can see under the ACTIONS tab in our repo that a workflow in CI SERVER is being running. 
+

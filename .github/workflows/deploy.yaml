@@ -1,0 +1,93 @@
+# Section-1 Name And Triggers
+name: deploy  # Label shown in the Actions tab
+
+on:     
+  push:  # Workflow run when code pushed on main branch
+    branches: [main]
+  pull_request: # Workflow run when a PR targeting main branch is opened
+    branches: [main]
+
+# Section-2 Jobs And Runner
+jobs:
+  build:  # There is only one job with ID build which will run
+    runs-on: ubuntu-latest # This job will run on fresh Ubuntu VM that git provides
+    
+    # Section-3 Matrix
+    strategy:   
+      matrix:  
+        node-version: ["18.15.0"] # The matrix runs the job once per value that is the build job will run only for node-version of 18.15.0 and also store value in matrix.node-version for use. 
+
+    # Section-4 Service ( External Service In Docker In VM ). Before the steps run, Github starts docker containers next to the job. 
+    services:
+      mongodb:
+        image: mongo
+        ports:
+          - 27017:27017 # Start the mongo container with host port of 27017 mapped to container port of 27017. 
+      redis:
+        image: redis
+        ports:
+          - 6379:6379 # Start the redis container with host port of 6379 mapped to container port of 6379. 
+
+    # Section-5 Environment Variables. These are available to every step in the job and also the actual app running process.env.<env-name>.
+    env:
+      NODE_ENV: ci
+      PORT: 3000
+
+    # Section-6 Steps. It is an array entry which represent a list of tasks a job performs from top-bottom. There is 2 kind of steps in a job. uses and run.  
+    steps:
+
+      - uses: actions/checkout@v2 # Pre-built step which clones our repo into the vm enviroment 
+
+      - name: Use Node.js ${{ matrix.node-version }} # Name of the step to be shown logs
+        uses: actions/setup-node@v2  # Pre-built step to install node v- 18.15.0.
+        with:
+          node-version: ${{ matrix.node-version }} # The version of node to install on vm this will comes from matrix
+
+      - name: Install Dependencies  # Again name of the step to be shown in the log
+        run: | # Install packages for node_modules and creating the build. The | allow one step run multiple command. 
+          npm install --legacy-peer-deps
+          npm run build   
+
+      - name: Start server
+        run: | # Start the application and '&'' allow it to run in the background so terminal will not be occupied and workflow can move on. The nohup keeps the app running after the step's shell ends. The sleep 3 waits 3 second before moving to next step.
+          nohup npm run start &
+          sleep 3 
+
+      - name: Run tests
+        # At last run the tests.
+        run: npm run test 
+
+
+# Think of github actions as Workflow -> Jobs -> Steps. A workflow is one YAML file to do a complete automated process, A job is a group of steps that runs on one machine ( runner ) and can be run in parallel by default, A step is one task inside a job either a shell command ( run ) or reusable action ( uses ). 
+
+# There are other certain terminologies in github actions :: 
+
+  # 1. Event ( on ) => Event listener for what starts the workflow (push, pull_request, schedule, …) for anything happenes in repo. 
+
+  # 2. Runner => The VM on which ci server is running on ( ubuntu-latest, windows-latest, macos-latest etc. )
+
+  # 3. Action => A prebuilt action to use like actions/checkout@v4 to clone our repo. 
+
+  # 4. Name => It is a display label only and does not change how anything runs. In our github repo the workflow name property at top will be shown in action tab so in our case 'deploy' will be shown in action tab, In case of job name property it will be shown in the job list and pr checks, In case of step name property it will be shown in the logs when action beign run. Also the name of the file can be anything.
+
+#  The above workflow is CI that runs on every push or PR to main branch. It starts MongoDB and Redis on that VM, Install and builds a node.js app, Starts the server in the background, And runs the test suite against it. 
+
+# Here the steps inside a job vary specific from project to project. Here in our project when run in dev mode it start 2 server a react on port:3000 and express on port:5000. In prod we dont use this react server but will create build of react app by npm run build. Only express server is available to us in prod which will serve the build react code and also change its port from port:5000 to port:3000. Our CI environment is also similar this PROD mode. 
+
+# Here in our case we need to start the CI server which will be 1st running our express + react APP on port 3000 and once it is setup then will execute test so we will be doing -> npm run install ( to install dependency ) -> npm run build ( To create production build ) -> npm run start ( To start our app in CI mode specially ) -> sleep 3 ( Pause for 3 second ) -> npm run test ( Finally execute the test case ). 
+
+# Here based on our DEV  and CI env difference we need to make changes in our code like connecting to mongoDB and redis in DEV is some URL but in CI env it might be different. So we will create ci.js key file in config folder and put redis and mongoDB connection url on it and other things like port:3000 and react built to be served from express in CI mode. 
+
+# Here there are 2 types of steps. uses and run. The uses runs a ready made action or a reusable action code someone else wrote, usually from github marketplace and 'with' passes settings to it. The run allows us to execute shell command, This is like typing commands into a terminal on the vm. 
+
+# The reason we use & in npm run start & is because all this steps are running in same terminal of the VM and if we do npm run start normally then the terminal can no longer take other commands on it so we have to run it in background and for this 'npm run start &' used for, Keeps the server running in the background and workflow can move on. 
+
+# nohup stands for "no hang-up". When a shell exits, it can send a hang-up signal (SIGHUP) to the processes it started, and that would kill your server. Here in steps each step runs in its own shell which exits when step ends. So nohup is a safety habit that guarantees the server outlives the step. 
+
+# sleep 3 gives the server time to boot and start. The & returns instantly but the server takes some time to run our application like loading node and our code, connect to mongoDB and redis, start listening on port 3000. If tests start too early they can hit a port with nothing on it yet and error. So sleep 3 pause next step for 3 seconds hoping the server is ready by then. 
+
+# Here this nohup 'npm run start &' cannot work in windows because it is a linux based command and will work only in our CI SERVER. 
+
+# To understand more on how to setup github action with nodejs 'https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs'
+
+
